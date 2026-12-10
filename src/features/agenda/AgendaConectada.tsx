@@ -5,13 +5,12 @@ import "./agenda-conectada.css";
 import { Button, Field, Panel, ProfessionalCard } from "../../components/FrontUI";
 import { BookingSummary } from "../agendamento/BookingSummary";
 import { BookingCalendar } from "../agendamento/DatePicker";
-import { googleCalendarEvent } from "../agendamento/googleCalendar";
 import { ServiceCard } from "../servicos/ServiceCard";
 import { summarizeServices, toggleService } from "../servicos/services";
 import { validDate } from "../../app/demo";
 
 const etapas = ["Serviços", "Profissional", "Data e horário", "Revisão"];
-import { base, consultar, raiz, token, type Ficha, type Papel } from "../conectado/loja";
+import { base, consultar, raiz, type Ficha, type Papel } from "../conectado/loja";
 
 type Servico = {
   id: string;
@@ -27,17 +26,6 @@ export type Catalogo = {
   servicos: Servico[];
   profissionais: { id: string; nome: string; especialidade?: string; servicos: string[] }[];
 };
-type Reserva = {
-  id: string;
-  inicio: string;
-  fim: string;
-  total_centavos: string;
-};
-const dinheiro = (centavos: number | string) =>
-  (Number(centavos) / 100).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  });
 const hora = (iso: string, fuso: string) =>
   new Date(iso).toLocaleTimeString("pt-BR", {
     timeZone: fuso,
@@ -68,8 +56,7 @@ export function ReservaPublica({
   const nav = useNavigate();
   const [query] = useSearchParams();
   const [etapa, setEtapa] = useState(0);
-  const papel: Papel | undefined =
-    contexto === "gestao" ? "equipe" : token("cliente") ? "cliente" : undefined;
+  const papel: Papel = contexto === "gestao" ? "equipe" : "cliente";
   const precisaContato = !reservaId && papel !== "cliente";
   const [ids, setIds] = useState(() =>
     reservaOriginal?.servicos.map((s) => s.id).filter((id) => catalogo.servicos.some((s) => s.id === id)) || [],
@@ -87,7 +74,6 @@ export function ReservaPublica({
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState("");
   const [versao, setVersao] = useState(0);
-  const [reserva, setReserva] = useState<Reserva>();
   const enviandoReserva = useRef(false);
   const servicos = catalogo.servicos.map((s) => ({
     id: s.id,
@@ -135,32 +121,20 @@ export function ReservaPublica({
       const prefixo =
         papel === "equipe"
           ? "/gestao/agendamentos"
-          : papel === "cliente"
-            ? "/clientes/me/agendamentos"
-            : "/agendamentos";
+          : "/clientes/me/agendamentos";
       const path = reservaId
         ? prefixo + "/" + reservaId + "/reagendar"
         : prefixo;
-      const dados = await consultar<Reserva>(path, papel, "POST", {
+      const dados = await consultar<{ id: string }>(path, papel, "POST", {
         nome,
         telefone,
         inicio,
         profissionalId: pro,
         servicoIds: ids,
       });
-      if (papel) {
-        nav(
-          raiz +
-            (papel === "cliente"
-              ? "/meus-agendamentos/"
-              : location.pathname.includes("/profissional/")
-                ? "/profissional/agendamentos/"
-                : "/admin/agendamentos/") +
-            dados.id,
-        );
-        return;
-      }
-      setReserva(dados);
+      const detalhe = papel === "cliente" ? "/meus-agendamentos/"
+        : location.pathname.includes("/profissional/") ? "/profissional/agendamentos/" : "/admin/agendamentos/";
+      nav(raiz + detalhe + dados.id);
     } catch (e) {
       setErro(mensagem(e));
       if (e instanceof ApiError && [409, 422].includes(e.status)) {
@@ -173,33 +147,6 @@ export function ReservaPublica({
     }
   }
   const profissionalNome = profissionais.find((p) => p.id === pro)?.nome;
-  if (reserva)
-    return (
-      <Panel className="result-panel" role="status">
-        <h2>Agendamento confirmado</h2>
-        <p>{total?.title} · {profissionalNome}</p>
-        <p>
-          {new Date(reserva.inicio).toLocaleDateString("pt-BR", { timeZone: catalogo.fuso })}
-          {" · "}{hora(reserva.inicio, catalogo.fuso)} às {hora(reserva.fim, catalogo.fuso)}
-          {" · "}{dinheiro(reserva.total_centavos)}
-        </p>
-        <a className="button button--secondary" target="_blank" rel="noreferrer" href={googleCalendarEvent({
-          title: total?.title || "Atendimento",
-          shop: catalogo.nome,
-          address: catalogo.endereco || "",
-          start: new Date(reserva.inicio),
-          end: new Date(reserva.fim),
-          timeZone: catalogo.fuso,
-        })}>Adicionar ao Google Agenda</a>
-        <Button onClick={() => {
-          setReserva(undefined);
-          setInicio("");
-          setVersao((v) => v + 1);
-          setEtapa(0);
-        }}>Fazer outro agendamento</Button>
-      </Panel>
-    );
-
   const pronto = [ids.length > 0, Boolean(pro), !!horarios?.includes(inicio)][etapa];
   function voltar(destino: number) {
     setErro("");

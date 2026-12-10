@@ -13,8 +13,10 @@ export async function api<T>(
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (typeof options.body === "string" && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
+  if (!["GET", "HEAD"].includes(options.method || "GET")) headers.set("X-Barbearia-CSRF", "1");
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
+    credentials: "include",
     headers,
   });
   if (!response.ok) {
