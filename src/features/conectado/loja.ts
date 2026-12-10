@@ -6,14 +6,24 @@ export const dominio =
     ? import.meta.env.VITE_BARBEARIA_DOMINIO || location.hostname
     : location.hostname;
 export const base = "/lojas/" + encodeURIComponent(dominio);
-const chave = (papel: Papel) =>
-  (papel === "equipe" ? "agenda:" : "cliente:") + dominio;
-export const token = (papel: Papel) =>
-  sessionStorage.getItem(chave(papel)) || "";
-export function sessao(papel: Papel, valor: string) {
-  if (valor) sessionStorage.setItem(chave(papel), valor);
-  else sessionStorage.removeItem(chave(papel));
+const sessoes = { cliente: false, equipe: false };
+const versoes = { cliente: 0, equipe: 0 };
+export const temSessao = (papel: Papel) => sessoes[papel];
+export function definirSessao(papel: Papel, ativa: boolean) {
+  sessoes[papel] = ativa;
+  versoes[papel]++;
   window.dispatchEvent(new Event("sessao-loja"));
+}
+export async function sair(papel: Papel) {
+  await consultar("/auth/sair/" + papel, papel, "POST");
+  definirSessao(papel, false);
+}
+export async function restaurarSessoes(signal: AbortSignal) {
+  // Remove credenciais de versões anteriores na primeira abertura da aba atualizada.
+  sessionStorage.removeItem("agenda:" + dominio);
+  sessionStorage.removeItem("cliente:" + dominio);
+  const atuais = await consultar<Record<Papel, boolean>>("/auth/sessao", undefined, "GET", undefined, signal);
+  if (!signal.aborted) Object.assign(sessoes, atuais);
 }
 export const dinheiro = (valor: number | string) =>
   Number(valor).toLocaleString("pt-BR", {
@@ -30,11 +40,10 @@ export async function consultar<T>(
   body?: unknown,
   signal?: AbortSignal,
 ) {
-  const jwt = papel ? token(papel) : "";
+  const versao = papel && versoes[papel];
   try {
     const result = await api<T>(base + path, {
       method,
-      headers: jwt ? { Authorization: "Bearer " + jwt } : {},
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
@@ -49,19 +58,18 @@ export async function consultar<T>(
   } catch (e) {
     if (
       papel &&
-      jwt &&
-      token(papel) === jwt &&
+      sessoes[papel] &&
+      versoes[papel] === versao &&
       e instanceof ApiError &&
       e.status === 401
     )
-      sessao(papel, "");
+      definirSessao(papel, false);
     throw e;
   }
 }
 export function useConsulta<T>(path: string, papel?: Papel, versao = 0) {
   const [res, setRes] = useState<{ key: string; data?: T; erro?: string }>();
-  const jwt = papel ? token(papel) : "",
-    key = JSON.stringify([path, jwt, versao]);
+  const key = JSON.stringify([path, papel, papel && versoes[papel], versao]);
   useEffect(() => {
     const ac = new AbortController();
     consultar<T>(path, papel, "GET", undefined, ac.signal)

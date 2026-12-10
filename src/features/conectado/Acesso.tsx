@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { consultar, dominio, raiz, sessao, type Papel } from "./loja";
+import { consultar, dominio, raiz, definirSessao, type Papel } from "./loja";
 import { Campo, Formulario, valor } from "./Formulario";
 import { Panel, PasswordField } from "../../components/FrontUI";
 export function Acesso({
   modo,
   papel = "cliente",
+  voltarParaAgenda = false,
 }: {
   modo: "entrar" | "cadastro" | "recuperar" | "redefinir";
   papel?: Papel;
+  voltarParaAgenda?: boolean;
 }) {
   const nav = useNavigate(),
     [enviado, setEnviado] = useState(false);
@@ -73,7 +75,7 @@ export function Acesso({
               : papel === "cliente"
                 ? "/clientes/login"
                 : "/login";
-            const r = await consultar<{ token: string }>(
+            await consultar(
               path,
               undefined,
               "POST",
@@ -84,14 +86,18 @@ export function Acesso({
                 telefone: valor(f, "telefone"),
               },
             );
-            sessao(papel, r.token);
             if (papel === "equipe") {
               const me = await consultar<{ papel: string }>(
                 "/gestao/me",
                 "equipe",
               );
+              definirSessao("equipe", true);
               nav(me.papel === "gestor" ? raiz + "/admin" : "/profissional");
-            } else nav(raiz + "/meus-agendamentos");
+            } else {
+              await consultar("/clientes/me", "cliente");
+              definirSessao("cliente", true);
+              nav(raiz + (voltarParaAgenda || new URLSearchParams(location.search).get("voltar") === "agendar" ? "/agendar" : "/meus-agendamentos"));
+            }
           }}
         >
           {cadastro && (
@@ -123,7 +129,7 @@ export function Acesso({
       )}
       <nav className="form-stack" aria-label="Opções de acesso">
         {modo !== "entrar" && <Link className="text-link" to={raiz + "/entrar"}>Entrar</Link>}
-        {!cadastro && papel === "cliente" && <Link className="text-link" to={raiz + "/criar-conta"}>Criar conta</Link>}
+        {!cadastro && papel === "cliente" && <Link className="text-link" to={raiz + "/criar-conta" + (voltarParaAgenda ? "?voltar=agendar" : "")}>Criar conta</Link>}
         {!recuperar && <Link className="text-link" to={raiz + "/recuperar-senha"}>Recuperar senha</Link>}
       </nav>
       </Panel>

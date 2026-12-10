@@ -16,8 +16,9 @@ import { Campo, Espera, Formulario, valor } from "./Formulario";
 import {
   consultar,
   raiz,
-  sessao,
-  token,
+  restaurarSessoes,
+  sair,
+  temSessao,
   useConsulta,
   type Ficha,
 } from "./loja";
@@ -58,6 +59,15 @@ function Moldura() {
     window.addEventListener("sessao-loja", fn);
     return () => window.removeEventListener("sessao-loja", fn);
   }, []);
+  const [sessaoPronta, setSessaoPronta] = useState(false);
+  const [erroSessao, setErroSessao] = useState("");
+  useEffect(() => {
+    const ac = new AbortController();
+    restaurarSessoes(ac.signal)
+      .then(() => { if (!ac.signal.aborted) setSessaoPronta(true); })
+      .catch(e => { if (!ac.signal.aborted) setErroSessao(e.message); });
+    return () => ac.abort();
+  }, []);
   const [catalogVersion, setCatalogVersion] = useState(0);
   useEffect(() => {
     const fn = () => setCatalogVersion((v) => v + 1);
@@ -78,7 +88,8 @@ function Moldura() {
     setMenuOpen(false);
     window.scrollTo(0, 0);
   }, [pathname]);
-  if (/\/admin(\/|$)/.test(pathname) && token("equipe") && data && !pathname.endsWith("/entrar")) {
+  if (!sessaoPronta) return <Espera erro={erroSessao} />;
+  if (/\/admin(\/|$)/.test(pathname) && temSessao("equipe") && data && !pathname.endsWith("/entrar")) {
     return <Outlet key={pathname} context={{ catalogo: data }} />;
   }
   const acesso = /\/(entrar|criar-conta|recuperar-senha)(\/|$)/.test(pathname);
@@ -128,13 +139,13 @@ function Moldura() {
                 </NavLink>
               ))}
             </div>
-            {token(papel) && (
+            {temSessao(papel) && (
               <button
                 className="nav-sign-out"
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  try { await sair(papel); } catch { window.alert("Falha ao sair. Tente novamente."); return; }
                   setMenuOpen(false);
-                  sessao(papel, "");
                   nav(equipe ? "/profissional" : raiz);
                 }}
               >
@@ -165,7 +176,7 @@ function Moldura() {
 }
 function Protegida({ equipe = false }: { equipe?: boolean }) {
   const ctx = contexto();
-  if (!token(equipe ? "equipe" : "cliente"))
+  if (!temSessao(equipe ? "equipe" : "cliente"))
     return <Acesso modo="entrar" papel={equipe ? "equipe" : "cliente"} />;
   return equipe ? <AreaEquipe {...ctx} /> : <Outlet context={ctx} />;
 }
@@ -191,8 +202,8 @@ function AreaEquipe({ catalogo }: Contexto) {
         [raiz + "/admin/bloqueios", "Bloqueios", "agenda"],
         [raiz + "/admin/comissoes", "Comissões", "dashboard"],
       ]}
-      onSignOut={() => {
-        sessao("equipe", "");
+      onSignOut={async () => {
+        try { await sair("equipe"); } catch { window.alert("Falha ao sair. Tente novamente."); return; }
         nav(raiz + "/admin/entrar");
       }}
     >
@@ -212,6 +223,7 @@ function AreaEquipe({ catalogo }: Contexto) {
 }
 function Reserva() {
   const { catalogo } = contexto();
+  if (!temSessao("cliente")) return <Acesso modo="entrar" voltarParaAgenda />;
   return (
     <div className="page-container flow-page">
       <PageHeading title="Agendar horário" />
@@ -221,7 +233,7 @@ function Reserva() {
 }
 function Inicio() {
   const { catalogo } = contexto();
-  return token("cliente") ? (
+  return temSessao("cliente") ? (
     <InicioCliente catalogo={catalogo} />
   ) : (
     <Vitrine catalogo={catalogo} />
