@@ -1,31 +1,39 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useState } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { consultar, dominio, raiz, definirSessao, type Papel } from "./loja";
 import { Campo, Formulario, valor } from "./Formulario";
 import { Panel, PasswordField } from "../../components/FrontUI";
+import { BotaoGoogle } from "./BotaoGoogle";
 export function Acesso({
   modo,
   papel = "cliente",
   voltarParaAgenda = false,
 }: {
-  modo: "entrar" | "cadastro" | "recuperar" | "redefinir";
+  modo: "entrar" | "cadastro" | "recuperar" | "redefinir" | "confirmar" | "reenviar" | "alterar";
   papel?: Papel;
   voltarParaAgenda?: boolean;
 }) {
+  const [perfilEmail] = useState(() => modo === "redefinir"
+    ? new URLSearchParams(location.hash.slice(1)).get("tipo")
+    : new URLSearchParams(location.search).get("tipo"));
+  const equipeEmail = papel === "equipe" || perfilEmail === "equipe";
   const nav = useNavigate(),
     [enviado, setEnviado] = useState(false);
-  const cadastro = modo === "cadastro",
-    recuperar = modo === "recuperar",
-    reset = modo === "redefinir";
-  const titulo = cadastro
-    ? "Criar conta"
-    : recuperar
-      ? "Recuperar senha"
-      : reset
-        ? "Redefinir senha"
-        : papel === "cliente"
-          ? "Entrar como cliente"
-          : "Entrar na área da equipe";
+  const cadastro = modo === "cadastro", recuperar = modo === "recuperar",
+    reset = modo === "redefinir", confirmar = modo === "confirmar",
+    reenviar = modo === "reenviar", alterar = modo === "alterar";
+  const novaSenha = reset || confirmar || alterar;
+  const titulo = {
+    entrar: papel === "cliente" ? "Entrar como cliente" : "Entrar na área da equipe",
+    cadastro: "Criar conta", recuperar: "Recuperar senha", redefinir: "Redefinir senha",
+    confirmar: "Confirmar e-mail e definir senha", reenviar: "Reenviar confirmação", alterar: "Alterar senha",
+  }[modo];
+  const googleId = useOutletContext<{ catalogo?: { googleClientId?: string } }>()?.catalogo?.googleClientId;
+  const entrarCliente = useCallback(async () => {
+    await consultar("/clientes/me", "cliente");
+    definirSessao("cliente", true);
+    nav(raiz + (voltarParaAgenda || new URLSearchParams(location.search).get("voltar") === "agendar" ? "/agendar" : "/meus-agendamentos"));
+  }, [nav, voltarParaAgenda]);
   const split = papel === "cliente" && (cadastro || modo === "entrar");
   return (
     <div className={`page-container auth-page ${split ? "auth-split" : ""}`}>
@@ -37,9 +45,10 @@ export function Acesso({
       )}
       <Panel className="auth-form">
       <h1>{titulo}</h1>
+      {cadastro && !enviado && <p>Você vai receber um link por e-mail para definir sua senha.</p>}
       {enviado ? (
         <p role="status">
-          {reset
+          {confirmar ? "E-mail confirmado. Entre com a senha que você escolheu." : cadastro || reenviar ? "Confira sua caixa de entrada e o spam. Se o endereço precisar de confirmação, enviaremos um link válido por 30 minutos." : reset || alterar
             ? "Senha alterada. Entre com a nova senha."
             : "Se a conta existir, você receberá as instruções por e-mail."}
         </p>
@@ -49,8 +58,19 @@ export function Acesso({
           enviar={async (f) => {
             const email = valor(f, "email"),
               senha = valor(f, "senha");
-            if ((reset || cadastro) && senha !== valor(f, "confirmar"))
+            if (novaSenha && senha !== valor(f, "confirmar"))
               throw new Error("As senhas precisam ser iguais.");
+            if (reenviar) {
+              await consultar("/auth/reenviar-confirmacao", undefined, "POST", { email });
+              setEnviado(true);
+              return;
+            }
+            if (alterar) {
+              await consultar("/auth/alterar-senha", papel, "POST", { tipo: papel, senhaAtual: valor(f, "atual"), senha });
+              definirSessao(papel, false);
+              nav(papel === "equipe" ? raiz + "/admin/entrar" : raiz + "/entrar", { replace: true });
+              return;
+            }
             if (recuperar) {
               await consultar("/auth/recuperar", undefined, "POST", {
                 email,
@@ -59,14 +79,15 @@ export function Acesso({
               setEnviado(true);
               return;
             }
-            if (reset) {
+            if (reset || confirmar) {
               const params = new URLSearchParams(location.hash.slice(1));
               if (params.get("dominio") !== dominio || !params.get("token"))
                 throw new Error("Abra o link enviado para esta barbearia.");
-              await consultar("/auth/redefinir", undefined, "POST", {
+              await consultar(confirmar ? "/auth/confirmar-email" : "/auth/redefinir", undefined, "POST", {
                 token: params.get("token"),
                 senha,
               });
+              history.replaceState(history.state, "", location.pathname + location.search);
               setEnviado(true);
               return;
             }
@@ -86,6 +107,7 @@ export function Acesso({
                 telefone: valor(f, "telefone"),
               },
             );
+            if (cadastro) { setEnviado(true); return; }
             if (papel === "equipe") {
               const me = await consultar<{ papel: string }>(
                 "/gestao/me",
@@ -94,9 +116,7 @@ export function Acesso({
               definirSessao("equipe", true);
               nav(me.papel === "gestor" ? raiz + "/admin" : "/profissional");
             } else {
-              await consultar("/clientes/me", "cliente");
-              definirSessao("cliente", true);
-              nav(raiz + (voltarParaAgenda || new URLSearchParams(location.search).get("voltar") === "agendar" ? "/agendar" : "/meus-agendamentos"));
+              await entrarCliente();
             }
           }}
         >
@@ -106,19 +126,20 @@ export function Acesso({
               <Campo nome="telefone" titulo="Telefone" tipo="tel" />
             </>
           )}
-          {!reset && <Campo nome="email" titulo="E-mail" tipo="email" />}
+          {!novaSenha && <Campo nome="email" titulo="E-mail" tipo="email" />}
+          {alterar && <PasswordField name="atual" label="Senha atual" />}
           {recuperar ? (
             <label className="field">
               Conta
-              <select name="tipo" defaultValue={papel}>
+              <select name="tipo" defaultValue={equipeEmail ? "equipe" : "cliente"}>
                 <option value="cliente">Cliente</option>
                 <option value="equipe">Equipe</option>
               </select>
             </label>
-          ) : (
-            <PasswordField name="senha" minLength={reset || cadastro ? 12 : undefined} />
+          ) : (modo === "entrar" || novaSenha) && (
+            <PasswordField name="senha" label={novaSenha ? "Nova senha" : "Senha"} minLength={novaSenha ? 12 : undefined} />
           )}
-          {(reset || cadastro) && (
+          {novaSenha && (
             <PasswordField
               name="confirmar"
               label="Confirme a senha (mínimo 12 caracteres)"
@@ -127,10 +148,12 @@ export function Acesso({
           )}
         </Formulario>
       )}
+      {!enviado && split && googleId && <BotaoGoogle clientId={googleId} entrar={entrarCliente} />}
       <nav className="form-stack" aria-label="Opções de acesso">
-        {modo !== "entrar" && <Link className="text-link" to={raiz + "/entrar"}>Entrar</Link>}
+        {modo !== "entrar" && <Link className="text-link" to={raiz + (equipeEmail ? "/admin/entrar" : "/entrar")}>Entrar</Link>}
         {!cadastro && papel === "cliente" && <Link className="text-link" to={raiz + "/criar-conta" + (voltarParaAgenda ? "?voltar=agendar" : "")}>Criar conta</Link>}
-        {!recuperar && <Link className="text-link" to={raiz + "/recuperar-senha"}>Recuperar senha</Link>}
+        {papel === "cliente" && !reenviar && <Link className="text-link" to={raiz + "/reenviar-confirmacao"}>Reenviar confirmação de e-mail</Link>}
+        {!recuperar && <Link className="text-link" to={raiz + "/recuperar-senha" + (equipeEmail ? "?tipo=equipe" : "")}>Recuperar senha</Link>}
       </nav>
       </Panel>
     </div>
