@@ -1,6 +1,7 @@
 import { useRef } from "react";
-import { dayAfter, formatDate, today } from "../../app/demo";
 import { Button, Field } from "../../components/FrontUI";
+
+import { dayAfter, today, formatDate } from "../../lib/datas";
 
 export function DateFilter({
   date,
@@ -27,8 +28,7 @@ export function DateFilter({
       >
         {compact ? (
           <>
-            {date ? formatDate(date) : "Todas as datas"}{" "}
-            <strong>Filtrar</strong>
+            {date ? formatDate(date) : "Todas as datas"} <strong>Filtrar</strong>
           </>
         ) : (
           "Filtrar por data"
@@ -45,10 +45,7 @@ export function DateFilter({
           <Button variant="secondary" onClick={() => selectDate(today())}>
             Hoje · {formatDate(today(), true)}
           </Button>
-          <Button
-            variant="secondary"
-            onClick={() => selectDate(dayAfter(today(), -1))}
-          >
+          <Button variant="secondary" onClick={() => selectDate(dayAfter(today(), -1))}>
             {formatDate(dayAfter(today(), -1))}
           </Button>
           <Field

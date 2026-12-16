@@ -1,4 +1,11 @@
-export function googleCalendarEvent({ title, shop, address, start, end, timeZone }: {
+export function googleCalendarEvent({
+  title,
+  shop,
+  address,
+  start,
+  end,
+  timeZone,
+}: {
   title: string;
   shop: string;
   address: string;

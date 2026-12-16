@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { formatDate } from "../../app/demo";
 import { Panel } from "../../components/FrontUI";
-import { formatPrice, type BookedServices } from "../servicos/services";
+import { formatDate } from "../../lib/datas";
+import { formatPrice } from "../../lib/dinheiro";
+
+import { type BookedServices } from "../servicos/services";
 
 export function BookingSummary({
   service,
@@ -22,13 +24,18 @@ export function BookingSummary({
   const rows = [
     {
       label: "Serviços",
-      value: service?.items && service.items.length > 1 ? (
-        <ul className="booking-service-list">
-          {service.items.map((item) => (
-            <li key={item.id}>{item.title} · {formatPrice(item.price)}</li>
-          ))}
-        </ul>
-      ) : service?.title || "Selecione um serviço",
+      value:
+        service?.items && service.items.length > 1 ? (
+          <ul className="booking-service-list">
+            {service.items.map((item) => (
+              <li key={item.id}>
+                {item.title} · {formatPrice(item.price)}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          service?.title || "Selecione um serviço"
+        ),
       path: "/estacao11/agendar",
     },
     {
@@ -56,10 +63,7 @@ export function BookingSummary({
             {edit && row.path && (
               <Link className="text-link" to={row.path + "?editar=revisao"}>
                 Alterar
-                <span className="visually-hidden">
-                  {" "}
-                  {row.label.toLowerCase()}
-                </span>
+                <span className="visually-hidden"> {row.label.toLowerCase()}</span>
               </Link>
             )}
           </div>
