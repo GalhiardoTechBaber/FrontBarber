@@ -1,4 +1,5 @@
-import { formatPrice, type Service } from "./services";
+import { formatPrice } from "../../lib/dinheiro";
+import { type Service } from "./services";
 
 export function ServiceCard({ service }: { service: Service }) {
   return (
