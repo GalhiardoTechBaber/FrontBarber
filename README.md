@@ -21,19 +21,35 @@ npm run dev
 
 Abra o endereço exibido pelo Vite. `npm run build` verifica os tipos e gera `dist/`. `npm run preview` abre a versão de produção. A hospedagem deve redirecionar rotas desconhecidas para `index.html`.
 
-## Estrutura
+## Como seguir as chamadas
 
-- `src/app`: rotas e providers.
-- `src/components`: elementos compartilhados.
-- `src/layouts`: layouts público e administrativo com navegação responsiva.
-- `src/features/barbearia`: identidade, endereço e landing page.
-- `src/features/servicos`: catálogo, cartões e edição administrativa.
-- `src/features/agendamento`: reserva, revisão, histórico, alterações e cancelamento.
-- `src/features/auth`: acesso, cadastro e recuperação simulados.
-- `src/features/agenda`: dashboard, agenda e reservas da equipe.
-- `src/features/profissionais`: equipe, comissões e resultados individuais.
-- `src/lib/api.ts`: ponto de comunicação com o backend, configurável por `VITE_API_URL`.
-- `src/styles`: tokens, estilos compartilhados e layouts responsivos.
+[main.tsx](src/main.tsx) monta [AppProviders](src/app/providers.tsx). [router.tsx](src/app/router.tsx) lê `VITE_MODO_DEMO` e escolhe [rotasConectadas](src/app/rotasConectadas.tsx) ou [rotasDemo](src/app/rotasDemo.tsx). A página comercial em `/` é comum aos dois modos.
+
+### Da tela ao banco
+
+1. Procure `agendar/:step?` em `rotasConectadas.tsx`. [LayoutLoja](src/layouts/LayoutLoja.tsx) restaura as sessões e carrega o catálogo. [Reserva](src/features/agendamento/Reserva.tsx) mostra o acesso ou o formulário conforme a sessão do cliente.
+2. [ReservaPublica](src/features/agendamento/ReservaPublica.tsx) desenha as etapas. O botão de confirmação dispara o formulário. Siga `confirmar` em [useReserva](src/features/agendamento/useReserva.ts) até `salvarReserva` em [agendamento/api.ts](src/features/agendamento/api.ts). A mesma função escolhe o endereço para remarcar quando há um ID de reserva.
+3. [consultar](src/lib/consultar.ts) acrescenta o domínio, serializa o corpo e acompanha a versão da sessão. [api](src/lib/api.ts) chama `fetch` com cookies e adiciona o cabeçalho CSRF nas escritas. Para leituras associadas à tela, [useConsulta](src/lib/useConsulta.ts) cancela requisições antigas.
+4. Na pasta do backend, abra `src/http/rotasBarbearia.ts` e depois `src/agendamentos/rotas.ts`. Siga `doCliente` até `AgendamentoService.criar` e `AgendamentoRepository.reservar`. O PostgreSQL devolve o ID e o navegador abre os detalhes da reserva.
+
+### Onde mudar cada funcionalidade
+
+| Assunto | Arquivos de entrada |
+| --- | --- |
+| Login, cadastro e senha | [Acesso](src/features/auth/Acesso.tsx), [useAcesso](src/features/auth/useAcesso.ts) e [recuperacao](src/features/auth/recuperacao.ts) |
+| Perfis e acesso da equipe | [useSessao](src/features/auth/useSessao.ts), [Protegida](src/features/auth/Protegida.tsx) e [AreaEquipe](src/layouts/AreaEquipe.tsx) |
+| Loja e catálogo | [Inicio](src/features/catalogo/Inicio.tsx) e [useCatalogo](src/features/catalogo/useCatalogo.ts) |
+| Agenda e histórico | [Agenda](src/features/agenda/Agenda.tsx), [useAgenda](src/features/agenda/useAgenda.ts), [Atendimento](src/features/agenda/Atendimento.tsx) e [Bloqueios](src/features/bloqueios/Bloqueios.tsx) |
+| Gestão | [Servicos](src/features/servicos/Servicos.tsx), [Profissionais](src/features/profissionais/Profissionais.tsx) e [Configuracoes](src/features/configuracoes/Configuracoes.tsx) |
+| Indicadores e valores | [Dashboard](src/features/painel/Dashboard.tsx), [Financeiro](src/features/financeiro/Financeiro.tsx) e [dinheiro](src/lib/dinheiro.ts) |
+
+As telas simuladas ficam em `demo/` dentro de cada funcionalidade. [DemoProvider](src/demo/DemoProvider.tsx) gerencia o estado local. [armazenamento.ts](src/demo/armazenamento.ts) seleciona os dados salvos e [disponibilidade.ts](src/features/agenda/demo/disponibilidade.ts) calcula os horários da demonstração.
+
+## Testes locais
+
+Com Node 24 e as dependências instaladas, rode `npm test` para verificar rotas, sessão, requisições, histórico e preços. Use `npm run build` para validar o TypeScript e gerar o site.
+
+O teste opcional [reserva.py](test/reserva.py) usa Python com Playwright e Chrome instalado. Rode `python test/reserva.py` após o build conectado com `VITE_API_URL=/api`. O teste intercepta as requisições no próprio navegador e verifica a revisão, um conflito de horário e uma nova confirmação.
 
 ## Referência e escopo
 
@@ -46,4 +62,4 @@ Referência: [Barbearia Estação 11 no Figma](https://www.figma.com/design/DDsC
 - Estados do protótipo: em `/estacao11/demonstracao`, escolha um cenário de cliente ou administração. Os dados dos cenários são temporários e exclusivos da aba.
 - Profissional: abra `/estacao11/profissional` e escolha uma das contas de demonstração.
 
-As reservas, o catálogo, a disponibilidade e as taxas são compartilhados entre os fluxos e persistem no navegador. O acesso, a recuperação de senha e os registros de pagamento são simulações locais. Não use credenciais ou dados reais. A API e o envio de e-mails precisam ser conectados para produção.
+As reservas, o catálogo, a disponibilidade e as taxas são compartilhados entre os fluxos e persistem no navegador. O acesso, a recuperação de senha e os registros de pagamento são simulações locais. Não use credenciais ou dados reais. No modo conectado, o backend gerencia as sessões, as reservas e os e-mails.
