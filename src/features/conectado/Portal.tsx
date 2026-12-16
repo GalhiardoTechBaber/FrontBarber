@@ -139,6 +139,7 @@ function Moldura() {
                 </NavLink>
               ))}
             </div>
+            {papel === "cliente" && temSessao("cliente") && <Link to={raiz + "/alterar-senha"}>Alterar senha</Link>}
             {temSessao(papel) && (
               <button
                 className="nav-sign-out"
@@ -200,6 +201,7 @@ function AreaEquipe({ catalogo }: Contexto) {
       brand={<LogoLoja loja={catalogo} />}
       extraLinks={[
         [raiz + "/admin/bloqueios", "Bloqueios", "agenda"],
+        [raiz + "/admin/alterar-senha", "Alterar senha", "settings"],
         [raiz + "/admin/comissoes", "Comissões", "dashboard"],
       ]}
       onSignOut={async () => {
@@ -214,12 +216,23 @@ function AreaEquipe({ catalogo }: Contexto) {
     <div className="admin-stack">
       <nav className="filter-row" aria-label="Equipe">
         <Link to="/profissional">Minha agenda</Link>
+        <Link to={raiz + "/profissional/alterar-senha"}>Alterar senha</Link>
         <Link to={raiz + "/profissional/resultados"}>Meus resultados</Link>
         <Link to={raiz + "/profissional/bloqueios"}>Bloqueios</Link>
       </nav>
       {outlet}
     </div>
   );
+}
+function AlterarSenhaCliente() {
+  const { data, erro } = useConsulta<{ usa_google: boolean }>("/clientes/me", "cliente");
+  if (!data) return <Espera erro={erro} />;
+  if (!data.usa_google) return <Acesso modo="alterar" />;
+  return <Panel>
+    <h1>Senha da conta Google</h1>
+    <p>Você entra nesta barbearia com o Google. A senha é gerenciada na sua Conta Google.</p>
+    <a href="https://myaccount.google.com/security">Abrir segurança da Conta Google</a>
+  </Panel>;
 }
 function Reserva() {
   const { catalogo } = contexto();
@@ -411,12 +424,15 @@ const publicas: RouteObject[] = [
   { path: "agendar/:step?", element: <Reserva /> },
   { path: "entrar", element: <Acesso modo="entrar" /> },
   { path: "criar-conta", element: <Acesso modo="cadastro" /> },
+  { path: "confirmar-email", element: <Acesso modo="confirmar" /> },
+  { path: "reenviar-confirmacao", element: <Acesso modo="reenviar" /> },
   { path: "recuperar-senha", element: <Acesso modo="recuperar" /> },
   { path: "recuperar-senha/nova", element: <Acesso modo="redefinir" /> },
   { path: "admin/entrar", element: <Acesso modo="entrar" papel="equipe" /> },
   {
     element: <Protegida />,
     children: [
+      { path: "alterar-senha", element: <AlterarSenhaCliente /> },
       { path: "meus-agendamentos", element: <Lista cliente modo="lista" /> },
       {
         path: "meus-agendamentos/:id",
@@ -431,6 +447,8 @@ const publicas: RouteObject[] = [
   {
     element: <Protegida equipe />,
     children: [
+      { path: "profissional/alterar-senha", element: <Acesso modo="alterar" papel="equipe" /> },
+      { path: "admin/alterar-senha", element: <Acesso modo="alterar" papel="equipe" /> },
       { path: "profissional", element: <Lista modo="dia" /> },
       { path: "profissional/agendamentos", element: <Lista modo="lista" /> },
       {
